@@ -412,3 +412,4 @@ class StockAnalysisWorkflow:
             "market_context": result["market_context"],
             "recommendation": result["final_recommendation"]
         }
+

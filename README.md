@@ -386,11 +386,389 @@ pip uninstall faiss-cpu
 pip install faiss-gpu
 ```
 
+# 🐳 Docker Setup Guide
+
+Complete Docker setup for the Smart Stock Analysis RAG application with Ollama integration.
+
+## 📋 Prerequisites
+
+- **Docker**: Version 20.10+ ([Install Docker](https://docs.docker.com/get-docker/))
+- **Docker Compose**: Version 2.0+ (included with Docker Desktop)
+- **System Requirements**: 
+  - RAM: 4GB+ (8GB recommended for gemma2:9b)
+  - Storage: 10GB+ free space
+  - CPU: x64 architecture
+
+## 🚀 Quick Start
+
+### 1. Clone and Navigate
+```bash
+git clone <your-repository>
+cd smart-stock-analysis-rag
+```
+
+### 2. Build and Run
+```bash
+# Start all services
+docker-compose up -d
+
+# Check logs
+docker-compose logs -f
+```
+
+### 3. Access Application
+- **Stock Analysis App**: http://localhost:8501
+- **Ollama API**: http://localhost:11434
+
+## 🔧 Project Structure
+
+```
+smart-stock-analysis-rag/
+├── docker-compose.yml          # Multi-service orchestration
+├── Dockerfile                  # Python app container
+├── .dockerignore              # Docker ignore rules
+├── requirements.txt           # Python dependencies
+├── stock_analysis_app.py      # Main application
+├── sample_data/               # Sample CSV files
+│   ├── AAPL_sample.csv
+│   └── GOOGL_sample.csv
+└── data/                      # User data directory
+```
+
+## 📦 Service Architecture
+
+### **Ollama Service**
+- **Image**: `ollama/ollama:latest`
+- **Port**: 11434
+- **Purpose**: Hosts Gemma models
+- **Volume**: Persistent model storage
+
+### **Ollama Setup Service**
+- **Purpose**: One-time model pulling
+- **Models**: Downloads `gemma2:2b` and `gemma:2b`
+- **Lifecycle**: Runs once and exits
+
+### **Stock Analysis App**
+- **Build**: Custom Python image
+- **Port**: 8501
+- **Purpose**: Streamlit web interface
+- **Dependencies**: Waits for Ollama to be ready
+
+## 🛠️ Advanced Configuration
+
+### **GPU Support (NVIDIA)**
+Uncomment GPU configuration in `docker-compose.yml`:
+```yaml
+deploy:
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: 1
+          capabilities: [gpu]
+```
+
+**Requirements:**
+- NVIDIA Docker runtime
+- CUDA-compatible GPU
+
+### **Custom Models**
+Modify `ollama-setup` service to pull different models:
+```yaml
+command: >
+  sh -c "
+    ollama pull gemma2:9b &&
+    ollama pull codellama:7b &&
+    echo 'Custom models ready!'
+  "
+```
+
+### **Resource Limits**
+Add resource constraints:
+```yaml
+services:
+  ollama:
+    deploy:
+      resources:
+        limits:
+          memory: 6G
+          cpus: '4'
+        reservations:
+          memory: 4G
+          cpus: '2'
+```
+
+## 📊 Environment Variables
+
+### **Ollama Configuration**
+```yaml
+environment:
+  - OLLAMA_ORIGINS=*              # Allow all origins
+  - OLLAMA_HOST=0.0.0.0:11434    # Bind to all interfaces
+  - OLLAMA_MAX_LOADED_MODELS=2   # Max concurrent models
+  - OLLAMA_NUM_PARALLEL=4        # Parallel processing
+```
+
+### **Application Configuration**
+```yaml
+environment:
+  - OLLAMA_BASE_URL=http://ollama:11434
+  - STREAMLIT_SERVER_HEADLESS=true
+  - STREAMLIT_SERVER_PORT=8501
+  - STREAMLIT_SERVER_ADDRESS=0.0.0.0
+```
+
+## 🔍 Management Commands
+
+### **Service Operations**
+```bash
+# Start services
+docker-compose up -d
+
+# Stop services
+docker-compose down
+
+# Restart a service
+docker-compose restart stock-analysis-app
+
+# View logs
+docker-compose logs -f ollama
+docker-compose logs -f stock-analysis-app
+
+# Check status
+docker-compose ps
+```
+
+### **Model Management**
+```bash
+# Pull additional models
+docker-compose exec ollama ollama pull gemma2:9b
+
+# List available models
+docker-compose exec ollama ollama list
+
+# Test model
+docker-compose exec ollama ollama run gemma2:2b "Hello world"
+```
+
+### **Data Management**
+```bash
+# Copy data to container
+docker cp your_data.csv stock-analysis-app:/app/data/
+
+# Backup Ollama models
+docker cp stock-analysis-ollama:/root/.ollama ./ollama_backup/
+
+# View application logs
+docker-compose exec stock-analysis-app tail -f /app/logs/app.log
+```
+
+## 📁 Volume Management
+
+### **Persistent Volumes**
+- `ollama_data`: Stores downloaded models
+- `app_temp`: Temporary application data
+
+### **Volume Commands**
+```bash
+# List volumes
+docker volume ls
+
+# Inspect volume
+docker volume inspect stock-analysis-rag_ollama_data
+
+# Backup volume
+docker run --rm -v stock-analysis-rag_ollama_data:/data -v $(pwd):/backup alpine tar czf /backup/ollama_backup.tar.gz -C /data .
+
+# Restore volume
+docker run --rm -v stock-analysis-rag_ollama_data:/data -v $(pwd):/backup alpine tar xzf /backup/ollama_backup.tar.gz -C /data
+```
+
+## 🐛 Troubleshooting
+
+### **Common Issues**
+
+#### 1. **Ollama Service Not Starting**
+```bash
+# Check logs
+docker-compose logs ollama
+
+# Restart with fresh data
+docker-compose down -v
+docker-compose up -d
+```
+
+#### 2. **Model Pull Failures**
+```bash
+# Manual model pull
+docker-compose exec ollama ollama pull gemma2:2b
+
+# Check disk space
+docker system df
+docker system prune
+```
+
+#### 3. **Application Connection Issues**
+```bash
+# Test Ollama connectivity
+docker-compose exec stock-analysis-app curl http://ollama:11434/api/tags
+
+# Check network
+docker network inspect stock-analysis-rag_stock-analysis-network
+```
+
+#### 4. **Memory Issues**
+```bash
+# Monitor resource usage
+docker stats
+
+# Use smaller model
+docker-compose exec ollama ollama pull gemma:2b
+```
+
+### **Health Checks**
+```bash
+# Check service health
+docker-compose ps
+
+# Manual health check
+curl http://localhost:11434/api/tags
+curl http://localhost:8501/_stcore/health
+```
+
+## 🔧 Development Mode
+
+### **Development Compose Override**
+Create `docker-compose.override.yml`:
+```yaml
+version: '3.8'
+services:
+  stock-analysis-app:
+    volumes:
+      - .:/app
+      - /app/__pycache__
+    environment:
+      - STREAMLIT_SERVER_RUNONSAVE=true
+    command: ["streamlit", "run", "stock_analysis_app.py", "--server.runOnSave", "true"]
+```
+
+### **Development Commands**
+```bash
+# Start in development mode
+docker-compose -f docker-compose.yml -f docker-compose.override.yml up -d
+
+# Execute commands in running container
+docker-compose exec stock-analysis-app bash
+
+# Install additional packages
+docker-compose exec stock-analysis-app pip install package-name
+```
+
+## 📊 Production Deployment
+
+### **Production Configuration**
+Create `docker-compose.prod.yml`:
+```yaml
+version: '3.8'
+services:
+  stock-analysis-app:
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 2G
+          cpus: '1'
+    restart: always
+    
+  ollama:
+    deploy:
+      resources:
+        limits:
+          memory: 8G
+          cpus: '4'
+    restart: always
+```
+
+### **SSL/TLS Setup**
+Add nginx reverse proxy:
+```yaml
+services:
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./ssl:/etc/nginx/ssl
+```
+
+## 🔐 Security Considerations
+
+### **Network Security**
+- Services communicate via internal network
+- Ollama only exposed on localhost by default
+- Non-root user in application container
+
+### **Data Security**
+- Temporary files in isolated volumes
+- No persistent logging of sensitive data
+- Configurable CORS origins
+
+## 📈 Monitoring
+
+### **Resource Monitoring**
+```bash
+# Monitor in real-time
+docker stats
+
+# Get container info
+docker-compose exec ollama cat /proc/meminfo
+docker-compose exec stock-analysis-app df -h
+```
+
+### **Log Monitoring**
+```bash
+# Follow logs
+docker-compose logs -f --tail=100
+
+# Export logs
+docker-compose logs > application.log 2>&1
+```
+
+## 🔄 Updates and Maintenance
+
+### **Update Images**
+```bash
+# Pull latest images
+docker-compose pull
+
+# Restart with new images
+docker-compose up -d --force-recreate
+```
+
+### **Update Models**
+```bash
+# Pull newer model versions
+docker-compose exec ollama ollama pull gemma2:2b
+
+# Remove old models
+docker-compose exec ollama ollama rm old-model-name
+```
+
+## 🚀 Scaling
+
+### **Horizontal Scaling**
+```yaml
+services:
+  stock-analysis-app:
+    deploy:
+      replicas: 3
+```
+
+### **Load Balancer**
+Add HAProxy or nginx for load distribution across replicas.
+
 ---
 
-## 📝 Notes
-
-- **Python Version:** Requires Python 3.8+
-- **Ollama:** The application uses HTTP requests to communicate with Ollama, so no additional Python client is required.
-- **Optional Dependencies:** Development tools (`pytest`, `black`, `flake8`) are commented for production deployments.
-- **Version Constraints:** Minimum versions specified
+**🎯 Need help? Check the logs first, then open an issue with the log output!**

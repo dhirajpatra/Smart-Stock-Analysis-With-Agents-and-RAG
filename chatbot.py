@@ -184,7 +184,7 @@ if __name__ == "__main__":
     # For Streamlit app
     create_streamlit_app()
     
-    # For standalone usage
-    # workflow = StockAnalysisWorkflow()
+    # For standalone usage example
+    # workflow = StockAnalysisWorkflow(model_name="gemma2:2b", base_url="http://localhost:11434")
     # results = workflow.analyze_stock_file("your_stock_data.csv", "AAPL")
     # print(results["recommendation"])

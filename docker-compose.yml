@@ -1,0 +1,100 @@
+
+services:
+  # Ollama service for Gemma models
+  ollama:
+    image: ollama/ollama:latest
+    container_name: stock-analysis-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_ORIGINS=*
+      - OLLAMA_HOST=0.0.0.0:11434
+    networks:
+      - stock-analysis-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    # Uncomment the following lines if you have NVIDIA GPU
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # Model initialization service
+  ollama-setup:
+    image: ollama/ollama:latest
+    container_name: stock-analysis-ollama-setup
+    depends_on:
+      ollama:
+        condition: service_healthy
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - stock-analysis-network
+    environment:
+      - OLLAMA_HOST=ollama:11434
+    command: >
+      sh -c "
+        echo 'Waiting for Ollama service to be ready...' &&
+        sleep 10 &&
+        echo 'Pulling Gemma models...' &&
+        ollama pull gemma3:1b &&
+        echo 'Gemma3 1B model pulled successfully' &&
+        ollama pull gemma3:1b &&
+        echo 'Gemma3 1B (v1) model pulled successfully' &&
+        echo 'All models ready!' &&
+        exit 0
+      "
+    restart: "no"
+
+  # Stock Analysis Application
+  stock-analysis-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stock-analysis-app
+    ports:
+      - "8501:8501"
+    depends_on:
+      ollama:
+        condition: service_healthy
+      ollama-setup:
+        condition: service_completed_successfully
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - PYTHONPATH=/app
+      - STREAMLIT_SERVER_HEADLESS=true
+      - STREAMLIT_SERVER_PORT=8501
+      - STREAMLIT_SERVER_ADDRESS=0.0.0.0
+    volumes:
+      - ./data:/app/data:ro
+      - ./sample_data:/app/sample_data:ro
+      - app_temp:/app/temp
+    networks:
+      - stock-analysis-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  ollama_data:
+    driver: local
+  app_temp:
+    driver: local
+
+networks:
+  stock-analysis-network:
+    driver: bridge
